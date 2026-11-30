@@ -2,6 +2,10 @@
 name = "touch"
 version.workspace = true
 edition = "2024"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Custom touchpad gestures for Windows"
 build = "build.rs"
 [dependencies]
 async-channel = "2"

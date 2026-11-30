@@ -1,8 +1,6 @@
-*.exe
-# Research scratch: downloaded Microsoft PDBs and screenshots of the user's desktop
-trackpad/research/scratch-*/
-
+/target/
 *.log
+*.exe
 
-# Local prototype leftovers (removed from the repo; see history before ef4e728)
-trackpad/
+# Local research and prototype files, kept out of the repository
+/trackpad/

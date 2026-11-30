@@ -1,14 +1,12 @@
 # Touch: release app spec (v1)
 
-A small Windows 11 tray app that adds custom Precision Touchpad gestures and lets the user choose what each gesture
-does. It works alongside Windows' own touchpad handling (pointer, scrolling and clicks stay Windows'). No animation or
-overlay work: `trackpad/overlay`, `VirtualTouchpad.cs`, `OverlayLink.cs` and the 3-finger replay are not part of the
-release.
+A small Windows tray app that adds custom Precision Touchpad gestures and lets the user choose what each gesture does.
+It works alongside Windows' own touchpad handling: pointer movement, scrolling and clicks stay Windows'. It has no
+animations or overlays.
 
-The C# prototype (removed from the tree; see commit 0e3af09 in history, under `trackpad/gestures/`) was the reference implementation: raw-input decoding (`Touchpad.cs`),
-recognisers (`Gestures.cs`), brightness through WMI (`Brightness.cs`), key injection (`Native.cs`), tests
-(`test.ps1`). Background on why things are the way they are: `trackpad/research/`. Rule from the user: no third-party
-mods or hooks (no Windhawk etc.). Ordinary crates are fine.
+Touch started as a C# prototype (in history at commit 0e3af09, under `trackpad/gestures/`), which was the reference for
+raw-input decoding, the recognisers, WMI brightness and key injection. Touch uses no third-party shell mods, hooks or
+injected DLLs. Ordinary crates are fine.
 
 Product name: **Touch** (repo `SumirSeth/touch`, versions x.y.z starting at 0.1.0; keep it in one place per file type:
 the `PRODUCT_NAME` const in the app, the packager config, and the `APP_NAME` const in the engine).
@@ -134,7 +132,7 @@ fields are ignored; a file that fails to parse is renamed to `config.json.bad` a
 }
 ```
 
-The above is exactly `default_config()` (today's prototype behaviour). Triggers missing from `bindings` are unbound.
+The above is exactly `default_config()` (the defaults a new install gets). Triggers missing from `bindings` are unbound.
 Start-with-Windows is not in this file: it's the `HKCU\...\Run` value, owned by the app.
 
 ## Engine API (crate `gestures_engine`)
