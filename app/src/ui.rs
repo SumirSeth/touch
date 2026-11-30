@@ -178,8 +178,8 @@ impl Settings {
             } => vec![increase, decrease],
             _ => vec![],
         };
-        for i in 0..3 {
-            self.fields[i].update(cx, |s, cx| {
+        for (i, field) in self.fields.iter().enumerate() {
+            field.update(cx, |s, cx| {
                 s.set_value(vals.get(i).cloned().unwrap_or_default(), w, cx)
             });
         }
