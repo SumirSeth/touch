@@ -1,7 +1,7 @@
 # GPUI provenance and local patch
 
 This directory is the unmodified source distribution of crates.io gpui 0.2.2,
-except for the two changes below.
+except for the changes below.
 
 `src/platform/windows/platform.rs`, `close_one_window`, has the final
 expression `false` instead of `lock.is_empty()`.

@@ -1,33 +1,35 @@
 # gestures_engine
 
-Spec deviations: none in the Engine API or config JSON. `Action::None` is allowed
-on either trigger kind as an explicit unbinding. Invalid configurations (including
-semantic validation failures) are backed up and replaced with defaults just like
-malformed JSON. `AdjustTarget` is serialized within `Action` using the flat shape
-specified by the contract. The recognizers share a pure arbitration state machine
-rather than exposing one public type per prototype recognizer.
+The gesture engine behind Touch. It reads the touchpad, recognises gestures and carries out the actions bound to
+them. The `touch` app (`app/`) runs it in its tray agent. The contract between the two is in
+[`docs/app-spec.md`](../../docs/app-spec.md).
 
-`gestures::Recognizer` accepts complete `Frame`s with monotonic millisecond times
-and returns `GestureEvent`s. It never calls Windows. Coordinates and edge steps
-are millimetres; knob steps are degrees. Bindings are captured for each touch.
-A claimed touch stays claimed until every finger lifts. Three-finger drag disables
-three-finger taps and swipes. Pause, disabled config, device changes, window exit,
-and engine destruction release cursor clipping and the injected drag button.
+## Layout
 
-Raw input is received on an invisible top-level window using RIDEV_INPUTSINK.
-HID descriptor physical dimensions and units scale coordinates, and each device
-has independent hybrid-report assembly. Synthetic Microsoft HID RID devices are
-ignored. Raw input never suppresses Windows gestures; configure Windows' matching
-three/four finger gestures to Nothing. Registry conflict detection only reads.
-Actions run on a worker; queued brightness deltas are coalesced and WMI brightness
-is read again before writing to respect external changes. WMI is for built-in
-panels supporting WmiMonitorBrightness; failures are EngineEvent::Error.
+| File | What it does |
+| --- | --- |
+| `src/platform.rs` | Windows input and actions. Registers for Precision Touchpad Raw Input with `RIDEV_INPUTSINK` on its own thread, parses HID reports into frames, and runs actions on a worker thread |
+| `src/gestures.rs` | Pure recognisers. Frames in, `GestureEvent`s out; it never calls Windows |
+| `src/actions.rs` | Parses keyboard shortcuts such as `Ctrl+Shift+T` |
+| `src/config.rs` | The config file, the triggers and action presets, defaults and validation |
 
-Run `cargo run -p gestures_engine --example run` for manual hardware testing.
-This uses saved bindings and **can inject keys**. Do not run while working.
-The automated tests use only synthetic frames and never inject input.
+## How it behaves
 
-Hardware verification still required: the ASUS hybrid descriptor/report stream,
-physical-unit scaling, lift reports, real button usages, ClipCursor interaction,
-SendInput behavior in target applications, brightness and registry conflicts.
-Windows owns normal pointer movement and scrolling throughout.
+- Coordinates are millimetres, scaled from the HID descriptor's physical units. Edge steps are millimetres and knob
+  steps are degrees.
+- A touch picks its gesture once. It stays claimed until every finger lifts.
+- Three-finger drag turns off three-finger taps and swipes.
+- Raw input never blocks Windows' own gestures. Set Windows' matching 3- and 4-finger gestures to Nothing;
+  `windows_conflicts` reports which ones clash. Touch only reads the registry to find them.
+- Brightness uses WMI on built-in screens that support `WmiMonitorBrightness`. Queued steps are combined, and the
+  level is read again before each write so changes made elsewhere are respected. Failures arrive as
+  `EngineEvent::Error`.
+- An invalid config file is backed up and replaced with the defaults.
+- Pausing, disabling, device changes and shutdown release the cursor clip and the drag button.
+
+## Testing
+
+`cargo test -p gestures_engine` feeds synthetic frames to the recognisers. It never touches a device or sends input.
+
+`cargo run -p gestures_engine --example run` runs the engine on your touchpad with your saved bindings and prints its
+events. It **sends real keys**, so don't run it while you work.

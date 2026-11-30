@@ -3,6 +3,9 @@ name = "gestures_engine"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Precision Touchpad input, gesture recognition and actions for Touch"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
