@@ -126,9 +126,9 @@ it under General. Landing in the middle and moving to the edge counts as normal 
 <details>
 <summary><b>3-, 4- or 5-finger gestures don't fire, but edges and corners do.</b></summary>
 
-Some touchpads send every finger in one report, and 0.1.0 reads only the first finger. A fix is on its way. Until it
-ships, please [open an issue](https://github.com/SumirSeth/touch/issues/new/choose) with your laptop and touchpad
-model.
+Some touchpads send every finger in one report, and 0.1.0 read only the first finger. Update to 0.2.0 or later. If
+gestures still don't fire, please [open an issue](https://github.com/SumirSeth/touch/issues/new/choose) with your
+laptop and touchpad model.
 </details>
 
 <details>

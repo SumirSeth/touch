@@ -4,6 +4,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-05
+
 ### Added
 
 - Updates from inside Touch. It checks GitHub once a day, never on a metered connection, and shows a new version in
@@ -27,4 +29,5 @@ First release.
 - Warnings when Windows' own 3/4-finger gestures would also run.
 - Tray icon with pause, start with Windows and quit; per-user NSIS installer and MSI.
 
+[0.2.0]: https://github.com/SumirSeth/touch/releases/tag/v0.2.0
 [0.1.0]: https://github.com/SumirSeth/touch/releases/tag/v0.1.0
