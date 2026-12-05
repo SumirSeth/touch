@@ -15,12 +15,13 @@ gpui = "=0.2.2"
 gpui-component = "=0.5.1"
 tray-icon = "0.21"
 winreg = "0.55"
-windows = { version = "0.61", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Networking_NetworkListManager", "Win32_Networking_WinHttp", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 [build-dependencies]
 winres = "0.1"
 [[bin]]
 name = "touch"
 path = "src/main.rs"
-test = false
 bench = false

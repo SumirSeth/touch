@@ -43,6 +43,15 @@ named auto-reset events for requests (agent: Open, Quit, Reload; settings: Focus
 `WM_APP + 1` posted to the settings process's message-only window `Touch.Settings.v1.Flash`, with the trigger's
 index in `triggers()`. A second launch of `touch.exe` opens settings; `touch.exe --quit` stops the agent.
 
+Updates (`app/src/update.rs`): the agent checks `releases/latest` on GitHub once a day (first check a minute after
+it starts; skipped on metered connections or when turned off) and saves the result to `%APPDATA%\Touch\update.json`
+(`check`, `version`, `page`, `checked`). While a newer version is known, the tray menu starts with "Update to Touch
+X.Y.Z", which opens settings. Settings shows an Updates card under General with Check now, What's new and Update and
+restart. Updating downloads `touch_X.Y.Z_x64-setup.exe`, verifies it against the release's `SHA256SUMS.txt`, runs it
+with `/P /R` (progress bar only; it closes Touch, installs and starts it again) and signals the agent to quit. Only an
+install made by that setup program (its `HKCU` uninstall entry's `InstallLocation` is the running exe's folder) updates
+itself; the MSI and builds from source get a Download link to the release page.
+
 ## Gestures (triggers)
 
 Two kinds: **discrete** triggers fire once per touch; **continuous** triggers emit signed steps while the finger
@@ -205,7 +214,8 @@ Tray: left-click opens settings; menu: Settings, Pause gestures (checkable), Sta
 
 - One documented command (e.g. `cargo packager --release`) produces an NSIS `.exe` and an `.msi`.
 - Version from the workspace `Cargo.toml` (start at 0.1.0).
-- GitHub Actions: `ci.yml` (fmt check, clippy, tests, build on windows-latest), `release.yml` on `v*` tags builds the
-  installers and uploads them to a **draft** release. Unsigned for now (SmartScreen will warn; signing is a later
-  decision). No secrets required.
+- GitHub Actions: `ci.yml` (fmt check, clippy, tests, build on windows-latest), `release.yml` on `v*` tags tests,
+  builds the installers and publishes the release with `SHA256SUMS.txt` and notes from `CHANGELOG.md`. Unsigned for
+  now (SmartScreen will warn; signing is a later decision). No secrets required.
+- The updater depends on the asset names `touch_X.Y.Z_x64-setup.exe` and `SHA256SUMS.txt`. Keep them stable.
 - README at the repo root: what it does, install, the "set Windows' gesture to Nothing" note, build from source.

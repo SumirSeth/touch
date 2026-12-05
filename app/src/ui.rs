@@ -2,8 +2,8 @@ use gestures_engine::Action;
 use gestures_engine::*;
 use gpui::{prelude::*, *};
 use gpui_component::{
-    Selectable, Sizable,
-    button::Button,
+    Disableable, Selectable, Sizable,
+    button::{Button, ButtonVariants},
     input::{Input, InputEvent, InputState},
     slider::{Slider, SliderEvent, SliderState},
     switch::Switch,
@@ -17,6 +17,8 @@ pub struct Model {
     pub config: Config,
     pub warning: String,
     pub autostart: bool,
+    pub update: Update,
+    pub check_updates: bool,
     pub appearance: (bool, u32),
     pub conflicts: Vec<Conflict>,
     pub events: async_channel::Sender<crate::AppEvent>,
@@ -70,7 +72,86 @@ impl ConfigWriter {
         }
     }
 }
+/// What the Updates card shows.
+#[derive(Clone, PartialEq)]
+pub enum Update {
+    /// Nothing known beyond the last background check, which found nothing newer.
+    Idle,
+    Checking,
+    Latest,
+    Available {
+        version: String,
+        page: String,
+    },
+    /// Downloading and checking the setup program.
+    Installing(String),
+    Failed(String),
+}
+impl Update {
+    pub fn from_state(state: &crate::update::State) -> Self {
+        match state.available() {
+            Some(version) => Self::Available {
+                version: version.to_owned(),
+                page: state.page.clone(),
+            },
+            None => Self::Idle,
+        }
+    }
+}
 impl Model {
+    /// Picks up a newer version the agent found while this window was open.
+    pub fn refresh_update(&mut self) {
+        let state = crate::update::State::load();
+        self.check_updates = state.check;
+        if matches!(self.update, Update::Idle | Update::Latest) {
+            self.update = Update::from_state(&state);
+        }
+    }
+    fn check_now(&mut self) {
+        self.update = Update::Checking;
+        let events = self.events.clone();
+        std::thread::spawn(move || {
+            let _ = events.send_blocking(crate::AppEvent::Checked(crate::update::check()));
+        });
+    }
+    pub fn checked(&mut self, result: Result<Option<crate::update::Release>, String>) {
+        match result {
+            Ok(release) => {
+                let mut state = crate::update::State::load();
+                state.found(release.as_ref());
+                let _ = state.save();
+                // The agent shows or hides its "Update" menu item.
+                crate::ipc::signal(crate::ipc::AGENT_RELOAD);
+                self.update = match Update::from_state(&state) {
+                    Update::Idle => Update::Latest,
+                    available => available,
+                };
+            }
+            Err(e) => self.update = Update::Failed(e),
+        }
+    }
+    fn install(&mut self, version: String) {
+        self.update = Update::Installing(version);
+        let events = self.events.clone();
+        std::thread::spawn(move || {
+            let result = crate::update::check().and_then(|release| {
+                let release = release.ok_or("Touch is already up to date.")?;
+                crate::update::install(&release)
+            });
+            let _ = events.send_blocking(match result {
+                Ok(()) => crate::AppEvent::Installing,
+                Err(e) => crate::AppEvent::InstallFailed(e),
+            });
+        });
+    }
+    fn set_check_updates(&mut self, on: bool) {
+        let mut state = crate::update::State::load();
+        state.check = on;
+        match state.save() {
+            Ok(()) => self.check_updates = on,
+            Err(e) => self.warning = format!("Couldn't save the update setting: {e}"),
+        }
+    }
     pub fn refresh_platform(&mut self) {
         self.autostart = crate::platform::autostart();
         self.appearance = crate::platform::appearance();
@@ -107,10 +188,12 @@ impl Settings {
             .map(|_| cx.new(|cx| InputState::new(w, cx)))
             .collect::<Vec<_>>();
         let slider = cx.new(|_| SliderState::new().min(0.1).max(30.).step(0.1));
+        let update_available = matches!(model.borrow().update, Update::Available { .. });
         let mut this = Self {
             model,
             selected: "edge_right".into(),
-            general: false,
+            // Open on General when an update is waiting, where the Updates card is.
+            general: update_available,
             recording: false,
             win: false,
             focus: cx.focus_handle(),
@@ -324,7 +407,11 @@ impl Render for Settings {
                 .when(self.general, |b| {
                     b.border_color(rgb(accent)).bg(rgba((accent << 8) | 0x1f))
                 })
-                .label("General settings")
+                .label(if matches!(model.update, Update::Available { .. }) {
+                    "General settings · Update available"
+                } else {
+                    "General settings"
+                })
                 .on_click(cx.listener(|s, _, _, cx| {
                     s.general = true;
                     s.editor_scroll.set_offset(point(px(0.), px(0.)));
@@ -469,6 +556,7 @@ impl Render for Settings {
                     .text_color(rgb(muted))
                     .child("Make your touchpad feel like yours."),
             );
+            panel = panel.child(self.updates_card(&model, card, line, muted, cx));
             for (id, label, description, on) in [
                 (
                     "enabled",
@@ -559,6 +647,22 @@ impl Render for Settings {
                                 cx.notify();
                             }),
                         )),
+                )
+                .child(
+                    setting_card(card, line)
+                        .child(setting_text(
+                            "Check for updates automatically",
+                            "Once a day, and never on a metered connection.",
+                            muted,
+                        ))
+                        .child(
+                            Switch::new("check-updates")
+                                .checked(model.check_updates)
+                                .on_click(cx.listener(|s, on, _, cx| {
+                                    s.model.borrow_mut().set_check_updates(*on);
+                                    cx.notify();
+                                })),
+                        ),
                 )
                 .child(
                     setting_card(card, line)
@@ -1082,6 +1186,91 @@ impl Render for Settings {
                     warning
                 },
             ))
+    }
+}
+
+impl Settings {
+    /// The Updates card at the top of General: the installed version, what the last check found, and the
+    /// buttons that go with it.
+    fn updates_card(
+        &self,
+        model: &Model,
+        card: u32,
+        line: u32,
+        muted: u32,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let current = env!("CARGO_PKG_VERSION");
+        let description = match &model.update {
+            Update::Idle => format!("You have Touch {current}."),
+            Update::Checking => "Checking for updates…".into(),
+            Update::Latest => format!("Touch {current} is the latest version."),
+            Update::Available { version, .. } => {
+                format!("Touch {version} is available. You have {current}.")
+            }
+            Update::Installing(version) => format!("Downloading Touch {version}…"),
+            Update::Failed(e) => e.clone(),
+        };
+        let title = if matches!(model.update, Update::Available { .. }) {
+            "Update available"
+        } else {
+            "Updates"
+        };
+        let mut buttons = div().flex().gap_2().flex_shrink_0();
+        match &model.update {
+            Update::Available { version, page } => {
+                let page = if page.is_empty() {
+                    crate::update::RELEASES_PAGE.to_owned()
+                } else {
+                    page.clone()
+                };
+                buttons = buttons.child(
+                    Button::new("whats-new")
+                        .outline()
+                        .label("What's new")
+                        .on_click({
+                            let page = page.clone();
+                            move |_, _, cx| cx.open_url(&page)
+                        }),
+                );
+                buttons = if crate::update::self_updating() {
+                    let version = version.clone();
+                    buttons.child(
+                        Button::new("update")
+                            .primary()
+                            .label("Update and restart")
+                            .on_click(cx.listener(move |s, _, _, cx| {
+                                s.model.borrow_mut().install(version.clone());
+                                cx.notify();
+                            })),
+                    )
+                } else {
+                    // The MSI and builds from source can't replace themselves; the release page has the files.
+                    buttons.child(
+                        Button::new("download")
+                            .primary()
+                            .label("Download")
+                            .on_click(move |_, _, cx| cx.open_url(&page)),
+                    )
+                };
+            }
+            state => {
+                let busy = matches!(state, Update::Checking | Update::Installing(_));
+                buttons = buttons.child(
+                    Button::new("check-now")
+                        .outline()
+                        .label("Check now")
+                        .disabled(busy)
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.model.borrow_mut().check_now();
+                            cx.notify();
+                        })),
+                );
+            }
+        }
+        setting_card(card, line)
+            .child(setting_text(title, &description, muted))
+            .child(buttons)
     }
 }
 

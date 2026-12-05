@@ -6,6 +6,7 @@ mod ipc;
 mod platform;
 mod settings;
 mod ui;
+mod update;
 pub use settings::AppEvent;
 pub const PRODUCT_NAME: &str = "Touch";
 

@@ -4,6 +4,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Added
+
+- Updates from inside Touch. It checks GitHub once a day, never on a metered connection, and shows a new version in
+  the tray menu and under General in Settings. **Update and restart** downloads the setup program, checks it against
+  the release's `SHA256SUMS.txt`, and installs it. Turn checks off under General. (#4)
+
 ### Fixed
 
 - Multi-finger gestures on touchpads that report several fingers per HID report (hybrid/parallel mode). Only the
