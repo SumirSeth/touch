@@ -19,7 +19,9 @@ jobs:
           New-Item -ItemType Directory dist | Out-Null
           Get-ChildItem target/installers -Recurse -Include *.exe, *.msi | Copy-Item -Destination dist
           Push-Location dist
-          Get-ChildItem | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } |
+          # List the files first, or Get-ChildItem also finds SHA256SUMS.txt while Out-File is writing it.
+          $files = Get-ChildItem -File
+          $files | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } |
             Out-File -Encoding ascii SHA256SUMS.txt
           Pop-Location
       - uses: actions/upload-artifact@v4
