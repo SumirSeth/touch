@@ -475,9 +475,10 @@ struct Device {
     sy: f64,
     min_x: f64,
     min_y: f64,
-    /// Link collections that hold one finger each. Precision Touchpads in hybrid or parallel
-    /// mode pack several fingers into one report, each in its own logical collection.
-    fingers: Vec<u16>,
+    /// The finger slots: each finger collection's link collection and the input report it is in,
+    /// in descriptor order. Precision Touchpads in hybrid or parallel mode pack several fingers
+    /// into one report, each in its own Finger collection.
+    fingers: Vec<(u16, u8)>,
     pending: Vec<Contact>,
     expected: usize,
     button: bool,
@@ -522,14 +523,30 @@ impl Device {
         {
             return Err(io::Error::last_os_error());
         }
+        // Finger slots are the X values inside Digitizer Finger collections (page 0x0D, usage
+        // 0x22). Other collections with an X value, such as a pointer, are not fingers. A
+        // descriptor without labelled Finger collections falls back to every X value.
         let x_caps = d.value_caps(0x30)?;
-        for cap in &x_caps {
-            if !d.fingers.contains(&cap.LinkCollection) {
-                d.fingers.push(cap.LinkCollection);
-            }
+        let is_finger = |c: &&HIDP_VALUE_CAPS| c.LinkUsagePage == 0x0D && c.LinkUsage == 0x22;
+        let mut fingers: Vec<&HIDP_VALUE_CAPS> = x_caps.iter().filter(is_finger).collect();
+        if fingers.is_empty() {
+            fingers = x_caps.iter().collect();
         }
-        (d.width, d.sx, d.min_x) = Self::axis(&x_caps[0])?;
-        (d.height, d.sy, d.min_y) = Self::axis(&d.value_caps(0x31)?[0])?;
+        // Link collections are numbered in descriptor order, which is the order slots fill in.
+        fingers.sort_by_key(|c| c.LinkCollection);
+        fingers.dedup_by_key(|c| c.LinkCollection);
+        d.fingers = fingers
+            .iter()
+            .map(|c| (c.LinkCollection, c.ReportID))
+            .collect();
+        let first = fingers[0];
+        let y_caps = d.value_caps(0x31)?;
+        let y = y_caps
+            .iter()
+            .find(|c| c.LinkCollection == first.LinkCollection)
+            .unwrap_or(&y_caps[0]);
+        (d.width, d.sx, d.min_x) = Self::axis(first)?;
+        (d.height, d.sy, d.min_y) = Self::axis(y)?;
         Ok(d)
     }
     fn pp(&self) -> PHIDP_PREPARSED_DATA {
@@ -614,12 +631,17 @@ impl Device {
             return None;
         }
         self.button |= self.usages(9, 0, r).1 != 0;
-        // A report carries up to `fingers.len()` contacts; slots past the frame's count are padding.
+        // A report carries up to one contact per slot in it; slots past the frame's count are
+        // padding. Slots that belong to another report ID are not in this report.
+        let id = r.first().copied().unwrap_or(0);
         for i in 0..self.fingers.len() {
             if self.pending.len() >= self.expected {
                 break;
             }
-            let link = self.fingers[i];
+            let (link, report) = self.fingers[i];
+            if report != id {
+                continue;
+            }
             let (usages, n) = self.usages(13, link, r);
             let tip = usages[..n].contains(&0x42);
             // Lifted contacts still count toward the frame's total but are dropped below.
