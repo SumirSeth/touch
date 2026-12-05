@@ -71,7 +71,8 @@ To release:
    ```
 
 4. The release workflow tests, builds and publishes the release. Its notes are the version's changelog section,
-   followed by the pull requests.
+   followed by the pull requests. Installed copies find it within a day and offer **Update and restart**, which
+   needs the assets `touch_X.Y.Z_x64-setup.exe` and `SHA256SUMS.txt`; don't rename them.
 
 Never move or delete a published tag. If a release is broken, ship a patch release.
 

@@ -37,7 +37,7 @@ twists, and each of them can do whatever you like. Pointer movement, scrolling a
 does them.
 
 Touch is one native Rust executable. It runs headless in the tray at about 13 MB and uses no CPU while idle. It has no
-telemetry and no network access.
+telemetry. Its only network access is a daily check for a new release on GitHub, which you can turn off.
 
 ## Features
 
@@ -69,6 +69,7 @@ telemetry and no network access.
   and accent colour, and opens only when you ask for it.
 - A **Test** button for every action. A gesture's row lights up when you perform it, which helps when you're
   learning the gestures.
+- **Updates**: a daily check, and **Update and restart** in Settings when a new version is out.
 - Optional **3-finger drag**. From the tray you can pause gestures and turn on start with Windows.
 - Settings are a readable JSON file.
 
@@ -128,6 +129,15 @@ it under General. Landing in the middle and moving to the edge counts as normal 
 Some touchpads send every finger in one report, and 0.1.0 reads only the first finger. A fix is on its way. Until it
 ships, please [open an issue](https://github.com/SumirSeth/touch/issues/new/choose) with your laptop and touchpad
 model.
+</details>
+
+<details>
+<summary><b>How do I update?</b></summary>
+
+When a new version is out, Touch adds **Update to Touch X.Y.Z** to its tray menu, and Settings shows it under
+General. **Update and restart** downloads the new setup, checks it against the release's checksums, and installs it.
+Touch checks once a day and never on a metered connection; turn that off under General. Installed with the `.msi`?
+Download the new version from the [releases](https://github.com/SumirSeth/touch/releases) page.
 </details>
 
 <details>

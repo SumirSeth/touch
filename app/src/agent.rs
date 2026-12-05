@@ -1,6 +1,6 @@
 //! The background agent: the gesture engine and the tray icon, on a plain Win32 message loop. It never loads
 //! the UI; settings run in a separate `touch.exe --settings` process that exists only while its window is open.
-use crate::{PRODUCT_NAME, ipc, platform};
+use crate::{PRODUCT_NAME, ipc, platform, update};
 use gestures_engine::{Engine, EngineEvent, load_config, save_config};
 use std::sync::mpsc;
 use tray_icon::{
@@ -15,11 +15,12 @@ use windows::Win32::{
     },
 };
 
-/// Thread message carrying a request index: 0 open settings, 1 quit, 2 reload the config.
+/// Thread message carrying a request index: 0 open settings, 1 quit, 2 reload the config, 3 an update was found.
 const WM_REQUEST: u32 = WM_APP + 7;
 const OPEN: usize = 0;
 const QUIT: usize = 1;
 const RELOAD: usize = 2;
+const UPDATE: usize = 3;
 
 pub fn run(_instance: ipc::Instance, show_settings: bool) {
     let main = unsafe { GetCurrentThreadId() };
@@ -67,8 +68,25 @@ pub fn run(_instance: ipc::Instance, show_settings: bool) {
     let quit = MenuItem::new("Quit", true, None);
     menu.append_items(&[&settings, &pause, &startup, &quit])
         .expect("tray menu");
+    // "Update to Touch X.Y.Z" sits at the top of the menu while a newer version is known.
+    let update_item = MenuItem::new("", true, None);
+    let mut update_shown = false;
+    let mut show_update = |menu: &Menu| match update::State::load().available() {
+        Some(version) => {
+            update_item.set_text(format!("Update to Touch {version}"));
+            if !update_shown {
+                update_shown = menu.insert(&update_item, 0).is_ok();
+            }
+        }
+        None if update_shown => {
+            update_shown = menu.remove(&update_item).is_err();
+        }
+        None => {}
+    };
+    show_update(&menu);
+    update::spawn_background(move |_| post(UPDATE));
     let _tray = TrayIconBuilder::new()
-        .with_menu(Box::new(menu))
+        .with_menu(Box::new(menu.clone()))
         .with_tooltip(PRODUCT_NAME)
         .with_icon(tray_icon::Icon::from_resource(1, None).expect("embedded tray icon"))
         .build()
@@ -88,6 +106,11 @@ pub fn run(_instance: ipc::Instance, show_settings: bool) {
                     engine.set_config(config.clone());
                     pause.set_checked(!config.enabled);
                     startup.set_checked(platform::autostart());
+                    show_update(&menu);
+                }
+                UPDATE => {
+                    show_update(&menu);
+                    ipc::signal(ipc::SETTINGS_RELOAD);
                 }
                 _ => {}
             }
@@ -109,7 +132,7 @@ pub fn run(_instance: ipc::Instance, show_settings: bool) {
             }
         }
         while let Ok(event) = MenuEvent::receiver().try_recv() {
-            if event.id == settings.id() {
+            if event.id == settings.id() || event.id == update_item.id() {
                 open_settings();
             } else if event.id == quit.id() {
                 post(QUIT);

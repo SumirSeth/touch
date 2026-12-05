@@ -31,6 +31,11 @@ pub enum AppEvent {
     Flash(String),
     Error(String),
     Refresh,
+    /// A "Check now" finished.
+    Checked(Result<Option<crate::update::Release>, String>),
+    /// The update's setup program started; it closes Touch, installs and starts it again.
+    Installing,
+    InstallFailed(String),
 }
 
 pub fn run() {
@@ -48,6 +53,8 @@ pub fn run() {
             warning: warning.unwrap_or_default(),
             flash: None,
             autostart: platform::autostart(),
+            update: ui::Update::from_state(&crate::update::State::load()),
+            check_updates: crate::update::State::load().check,
             appearance: (true, 0x0067c0),
             conflicts: Vec::new(),
             events: event_tx.clone(),
@@ -84,7 +91,19 @@ pub fn run() {
                         AppEvent::Reload => {
                             let mut m = model.borrow_mut();
                             m.config = load_config().0;
+                            m.refresh_update();
                             m.refresh_platform();
+                        }
+                        AppEvent::Checked(result) => model.borrow_mut().checked(result),
+                        AppEvent::Installing => {
+                            // Close the agent cleanly so its tray icon goes away; the setup program closes
+                            // anything still running.
+                            ipc::signal(ipc::AGENT_QUIT);
+                            model.borrow_mut().writer.flush();
+                            cx.quit();
+                        }
+                        AppEvent::InstallFailed(e) => {
+                            model.borrow_mut().update = ui::Update::Failed(e);
                         }
                         AppEvent::Flash(trigger) => {
                             model.borrow_mut().flash = Some((trigger, Instant::now()));
